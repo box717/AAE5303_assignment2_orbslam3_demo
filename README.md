@@ -335,7 +335,7 @@ Rotation drift rate:        126.736 deg/100m
 |--------|-------|----------------|
 | **ATE RMSE** | 76.74 m | Poor. The global trajectory deviates significantly from the ground truth after alignment, indicating severe distortion in the trajectory shape, possibly caused by cumulative drift or scaling errors. |
 | **RPE Trans Drift** | 1.98 m/m | Very poor. This means that for every meter of forward movement, there is a local translation error of nearly 2 meters, indicating that local tracking is extremely unstable. |
-| **RPE Rot Drift** | 126.74 deg/100m  Very poor. For every 100 meters of flight distance, the heading angle drifts by more than 126 degrees, and the direction estimation is completely unreliable. |
+| **RPE Rot Drift** | 126.74 deg/100m | Very poor. For every 100 meters of flight distance, the heading angle drifts by more than 126 degrees, and the direction estimation is completely unreliable. |
 | **Completeness** | 61.8% | Generally, more than one-third of the ground truth poses could not be correlated with the estimated trajectory, indicating that the program stopped processing after approximately 1209 frames, failing to process the complete dataset. |
 
 ### Key observations
@@ -372,9 +372,11 @@ This figure is generated from the same inputs used for evaluation (`ground_truth
 
 ### Strengths
 
-1. 
+1. **Process Completeness:** The entire process, from source code modification and ROS execution to timestamp conversion and EVO evaluation, was independently completed, constructing a complete SLAM experimental closed loop.
 
-2. 
+2.**Diagnostic Value:** The experimental results clearly exposed the program's instability and parameter sensitivity, providing a quantifiable benchmark and clear direction for subsequent targeted optimization.
+
+3.**Visualization Results:** Multi-dimensional charts, including trajectory comparisons and error distribution, were successfully generated, intuitively presenting the algorithm's performance and error evolution characteristics.
 
 ### Limitations
 
