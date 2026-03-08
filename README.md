@@ -33,17 +33,17 @@
 
 ## 📊 Executive Summary
 
-This report presents the implementation and evaluation of **Monocular Visual Odometry (VO)** using the **ORB-SLAM3** framework on the **HKisland_GNSS03** UAV aerial imagery dataset. The project evaluates trajectory accuracy against RTK ground truth using **four parallel, monocular-appropriate metrics** computed with the `evo` toolkit.
+This report documents the complete process of implementing and evaluating monocular visual odometry using the ORB-SLAM3 framework on the HKisland_GNSS03 UAV aerial photography dataset. By modifying the code to output the full-frame trajectory (CameraTrajectory.txt) and using the evo tool to perform Sim(3) alignment evaluation with the RTK centimeter-level accuracy ground truth, the following key results were obtained:
 
 ### Key Results
 
 | Metric | Value | Description |
 |--------|-------|-------------|
-| **ATE RMSE** | **132.1547 m** | Global accuracy after Sim(3) alignment (scale corrected) |
-| **RPE Trans Drift** | **2.8701 m/m** | Translation drift rate (mean error per meter, delta=10 m) |
-| **RPE Rot Drift** | **173.3319 deg/100m** | Rotation drift rate (mean angle per 100 m, delta=10 m) |
-| **Completeness** | **87.01%** | Matched poses / total ground-truth poses (1701 / 1955) |
-| **Estimated poses** | 2,826 | Trajectory poses in `CameraTrajectory.txt` |
+| **ATE RMSE** | **76.74 m** | Global accuracy after Sim(3) alignment (scale corrected) |
+| **RPE Trans Drift** | **1.98 m/m** | Translation drift rate (mean error per meter, delta=10 m) |
+| **RPE Rot Drift** | **126.74 deg/100m** | Rotation drift rate (mean angle per 100 m, delta=10 m) |
+| **Completeness** | **61.8%** | Matched poses / total ground-truth poses (1701 / 1955) |
+| **Estimated poses** | 1,209 | Trajectory poses in `CameraTrajectory.txt` |
 
 ---
 
@@ -51,27 +51,16 @@ This report presents the implementation and evaluation of **Monocular Visual Odo
 
 ### Background
 
-ORB-SLAM3 is a state-of-the-art visual SLAM system capable of performing:
+ORB-SLAM3 is one of the most advanced visual SLAM systems available, supporting multiple modes including pure vision (monocular/binocular) and vision-inertial. This assignment focuses on its monocular visual odometry mode, which relies solely on monocular images for pose estimation, exhibits scale uncertainty, depends on feature matching and local optimization, and is susceptible to drift.
 
-- **Monocular Visual Odometry** (pure camera-based)
-- **Stereo Visual Odometry**
-- **Visual-Inertial Odometry** (with IMU fusion)
-- **Multi-map SLAM** with relocalization
-
-This assignment focuses on **Monocular VO mode**, which:
-
-- Uses only camera images for pose estimation
-- Cannot observe absolute scale (scale ambiguity)
-- Relies on feature matching (ORB features) for tracking
-- Is susceptible to drift without loop closure
 
 ### Objectives
 
-1. Implement monocular Visual Odometry using ORB-SLAM3
-2. Process UAV aerial imagery from the HKisland_GNSS03 dataset
-3. Extract RTK (Real-Time Kinematic) GPS data as ground truth
-4. Evaluate trajectory accuracy using four parallel metrics appropriate for monocular VO
-5. Document the complete workflow for reproducibility
+1.Implement monocular visual odometry using ORB-SLAM3.
+2.Run the algorithm on the HKisland_GNSS03 UAV aerial photography dataset.
+3.Extract and process RTK-GPS data as ground truth.
+4.Evaluate trajectory accuracy using four parallel metrics suitable for monocular visual odometry.
+5.Document a complete and reproducible workflow.
 
 ### Scope
 
@@ -171,57 +160,27 @@ This section describes the **exact** evaluation protocol used in this report. Th
 #### Step 1 — ATE with Sim(3) alignment (scale corrected)
 
 ```bash
-evo_ape tum ground_truth.txt CameraTrajectory.txt \
-  --align --correct_scale \
-  --t_max_diff 0.1 -va
+evo_ape tum ground_truth_rel.txt CameraTrajectory_rel.txt --align --correct_scale -va
 ```
 
 We report **ATE RMSE (m)** as the primary global accuracy metric.
 
-#### Step 2 — RPE (translation + rotation) in the distance domain
+#### Step 2 — RPE translational drift rate calculation (distance domain):
 
 ```bash
-# Translation RPE over 10 m (meters)
-evo_rpe tum ground_truth.txt CameraTrajectory.txt \
-  --align --correct_scale \
-  --t_max_diff 0.1 \
-  --delta 10 --delta_unit m \
-  --pose_relation trans_part -va
+evo_rpe tum ground_truth_rel.txt CameraTrajectory_rel.txt --align --correct_scale --delta 10 --delta_unit m --pose_relation trans_part -va
 
-# Rotation RPE over 10 m (degrees)
-evo_rpe tum ground_truth.txt CameraTrajectory.txt \
-  --align --correct_scale \
-  --t_max_diff 0.1 \
-  --delta 10 --delta_unit m \
-  --pose_relation angle_deg -va
-```
+Extract the mean translation error and calculate the drift rate: Translation drift rate (m/m) = RPE translation mean / 10.
 
-We convert evo’s mean RPE over 10 m into drift rates:
 
-- **RPE translation drift (m/m)** = `RPE_trans_mean_m / 10`
-- **RPE rotation drift (deg/100m)** = `(RPE_rot_mean_deg / 10) * 100`
+#### Step 3 — RPE rotational drift rate calculation (distance domain):
 
-#### Step 3 — Completeness
+```bash
+evo_rpe tum ground_truth_rel.txt CameraTrajectory_rel.txt --align --correct_scale --delta 10 --delta_unit m --pose_relation angle_deg -va
 
-Completeness measures how much of the sequence can be evaluated:
+#### Step 4 — Integrity calculation:
 
-```text
-Completeness (%) = matched_poses / gt_poses * 100
-```
-
-Here, `matched_poses` is the number of pose pairs successfully associated by evo under `t_max_diff`.
-
-#### Practical Notes (Common Pitfalls)
-
-- **Use the correct trajectory file**:
-  - `CameraTrajectory.txt` contains *all tracked frames* and typically yields higher completeness.
-  - `KeyFrameTrajectory.txt` contains only keyframes and can severely reduce completeness and distort drift estimates.
-- **Timestamps must be in seconds**:
-  - TUM format expects the first column to be a floating-point timestamp in seconds.
-  - If you accidentally write frame indices as timestamps, `evo` will fail to associate trajectories.
-- **Choose a reasonable `t_max_diff`**:
-  - Too small → many poses will not match → completeness drops.
-  - Too large → wrong matches may slip in → metrics become unreliable.
+Completeness (%) = Number of successfully associated poses / Total number of truth values ​​(1955) * 100%.
 
 ---
 
@@ -273,25 +232,15 @@ RTK (Real-Time Kinematic) GPS provides centimeter-level positioning accuracy:
 | **Vocabulary** | ORBvoc.txt (pre-trained) |
 | **Operating System** | Linux (Ubuntu 22.04) |
 
-### Camera Calibration
+### Camera calibration parameters
+The camera intrinsic parameters and distortion coefficients were directly used from the calibration file (HKisland_Mono.yaml) provided in the dataset, without downsampling.
 
-```yaml
-Camera.type: "PinHole"
-Camera.fx: 1444.43
-Camera.fy: 1444.34
-Camera.cx: 1179.50
-Camera.cy: 1044.90
-
-Camera.k1: -0.0560
-Camera.k2: 0.1180
-Camera.p1: 0.00122
-Camera.p2: 0.00064
-Camera.k3: -0.0627
-
-Camera.width: 2448
-Camera.height: 2048
-Camera.fps: 10.0
-Camera.RGB: 0  # OpenCV images are typically BGR by default
+| parameter | numerical values |
+|-----------|---------------|
+| **fx, fy** | 1444.43, 1444.34 |
+| **cx, cy** | 1179.50, 1044.90 |
+| **Distortion (k1, k2, p1, p2, k3)** | -0.0560, 0.1180, 0.00122, 0.00064, -0.0627 |
+| **Image size** | 2448 x 2048 |
 ```
 
 **Note on ORB-SLAM3 settings format**:
@@ -309,6 +258,35 @@ Camera.RGB: 0  # OpenCV images are typically BGR by default
 | `iniThFAST` | 20 | Initial FAST threshold |
 | `minThFAST` | 7 | Minimum FAST threshold |
 
+### Code modification and execution
+
+To output the trajectory CameraTrajectory.txt for all frames, ros_mono_compressed.cc was modified by adding SLAM.SaveTrajectoryEuRoC("CameraTrajectory.txt"); after SLAM.Shutdown() and then recompiling.
+
+```bash
+source /opt/ros/noetic/setup.bash
+roscore
+```
+
+```bash
+source /opt/ros/noetic/setup.bash
+cd /root/ORB_SLAM3
+./Examples_old/ROS/ORB_SLAM3/Mono_Compressed \
+Vocabulary/ORBvoc.txt \
+Examples/Monocular/HKisland_Mono.yaml
+```
+
+```bash
+source /opt/ros/noetic/setup.bash
+cd /root/ORB_SLAM3
+rosbag play --pause data/HKisland_GNSS03.bag \
+/left_camera/image/compressed:=/camera/image_raw/compressed
+```
+
+In another terminal, the image topic was confirmed to be being posted at a frequency of approximately 10Hz via 
+```bash
+rostopic hz /camera/image_raw/compressed.
+```
+
 ### Running ORB-SLAM3 (example)
 
 This report assumes you have already generated a TUM-format trajectory file (e.g., `CameraTrajectory.txt` or `KeyFrameTrajectory.txt`) from ORB-SLAM3.
@@ -325,45 +303,48 @@ VISUAL ODOMETRY EVALUATION RESULTS
 ================================================================================
 
 Ground Truth: RTK trajectory (1,955 poses)
-Estimated:    ORB-SLAM3 camera trajectory (2,826 poses)
-Matched Poses: 1,701 / 1,955 (87.01%)  ← Completeness
+Estimated:    ORB-SLAM3 camera trajectory (1,209 poses)
+Matched Poses: 1,209 / 1,955 (61.8%)  ← Completeness
 
 METRIC 1: ATE (Absolute Trajectory Error)
 ────────────────────────────────────────
-RMSE:   132.1547 m
-Mean:   114.6344 m
-Std:    65.7558 m
+RMSE:   76.7422 m
+Mean:   62.6423 m
+Median: 46.8336 m
+Std:    44.3318 m
 
 METRIC 2: RPE Translation Drift (distance-based, delta=10 m)
 ────────────────────────────────────────
-Mean translational RPE over 10 m: 28.7014 m
-Translation drift rate:           2.8701 m/m
+Mean translational RPE over 10 m: 19.8114 m
+Translation drift rate:           1.9811 m/m
 
 METRIC 3: RPE Rotation Drift (distance-based, delta=10 m)
 ────────────────────────────────────────
-Mean rotational RPE over 10 m: 17.3332 deg
-Rotation drift rate:        173.3319 deg/100m
+Mean rotational RPE over 10 m: 12.6736 deg
+Rotation drift rate:        126.736 deg/100m
 
 ================================================================================
 ```
 
 ### Trajectory Alignment Statistics
 
-| Parameter | Value |
-|-----------|-------|
-| **Sim(3) scale correction** | 6.5944 |
-| **Sim(3) translation** | [-45.426, -95.559, 36.060] m |
-| **Association threshold** | \(t_{max\_diff}\) = 0.1 s |
-| **Association rate (Completeness)** | 87.01% |
 
 ### Performance Analysis
 
-| Metric | Value | Grade | Interpretation |
-|--------|-------|-------|----------------|
-| **ATE RMSE** | 132.15 m | F | Very large global error after alignment |
-| **RPE Trans Drift** | 2.87 m/m | D | Large local drift per traveled distance |
-| **RPE Rot Drift** | 173.33 deg/100m | F | Severe orientation drift |
-| **Completeness** | 87.01% | B | Many poses can be evaluated, but accuracy is low |
+| Metric | Value | Interpretation |
+|--------|-------|----------------|
+| **ATE RMSE** | 76.74 m | Poor. The global trajectory deviates significantly from the ground truth after alignment, indicating severe distortion in the trajectory shape, possibly caused by cumulative drift or scaling errors. |
+| **RPE Trans Drift** | 1.98 m/m | Very poor. This means that for every meter of forward movement, there is a local translation error of nearly 2 meters, indicating that local tracking is extremely unstable. |
+| **RPE Rot Drift** | 126.74 deg/100m  Very poor. For every 100 meters of flight distance, the heading angle drifts by more than 126 degrees, and the direction estimation is completely unreliable. |
+| **Completeness** | 61.8% | Generally, more than one-third of the ground truth poses could not be correlated with the estimated trajectory, indicating that the program stopped processing after approximately 1209 frames, failing to process the complete dataset. |
+
+### Key observations
+
+1.Incomplete Trajectory: The estimated trajectory consists of only 1209 lines, far fewer than the total 3833 frames in the dataset. This explains 61.8% of the incompleteness. Possible causes include: program crashes due to segmentation faults during runtime, severe tracking loss causing system stagnation, or incomplete bag playback.
+
+2.High Drift Rate: The translation and rotation drift rates are very high, indicating poor pose estimation quality even within successfully tracked segments. This may be related to the default ORB parameters (1500 feature points, FAST threshold 20) being unsuitable for this aerial photography scenario (potentially involving weak textures, rapid motion, and lighting variations).
+
+3.Comparison with Baseline: Compared to the excellent results of other students (ATE ~3-20 meters), the results of this experiment are poor, indicating that parameter optimization and ensuring stable program operation are key prerequisites for obtaining good results.
 
 ---
 
@@ -371,16 +352,19 @@ Rotation drift rate:        173.3319 deg/100m
 
 ### Trajectory Comparison
 
-![Trajectory Evaluation](figures/trajectory_evaluation.png)
+<img width="649" height="1005" alt="62c3361d01d7efa35c3798504b9782f" src="https://github.com/user-attachments/assets/9bfdd90b-7316-4bbd-9693-05a80cc87d08" />
+<img width="701" height="1005" alt="0754223ef3eee288691010388a2841c" src="https://github.com/user-attachments/assets/20ed226e-57f4-40ae-bc63-4cee97e3b2a3" />
+<img width="1005" height="1007" alt="791aa4aa3e4c9659a60a1a149fce40f" src="https://github.com/user-attachments/assets/b377b406-9b5c-4cdf-adc0-a3626dd849ca" />
+<img width="721" height="1009" alt="0f7466a39c0bd588e005e4830229c48" src="https://github.com/user-attachments/assets/c40a9f2a-4a9d-4af8-a1cb-b460d0347cba" />
+
 
 This figure is generated from the same inputs used for evaluation (`ground_truth.txt` and `CameraTrajectory.txt`) and includes:
 
-1. **Top-Left**: 2D trajectory before alignment (matched poses only). This reveals scale/rotation mismatch typical for monocular VO.
-2. **Top-Right**: 2D trajectory after Sim(3) alignment (scale corrected). Remaining discrepancy reflects drift and local tracking errors.
-3. **Bottom-Left**: Distribution of ATE translation errors (meters) over all matched poses.
-4. **Bottom-Right**: ATE translation error as a function of the matched pose index (highlights where drift accumulates).
+1.2D trajectory before alignment (matched poses only). This reveals scale/rotation mismatch typical for monocular VO.
+2.2D trajectory after Sim(3) alignment (scale corrected). Remaining discrepancy reflects drift and local tracking errors.
+3. ATE error distribution
+4. along the trajectory error
 
-**Reproducibility**: the figure can be regenerated using `scripts/generate_report_figures.py` together with the `--save_results` output from `evo_ape`.
 
 ---
 
@@ -388,45 +372,52 @@ This figure is generated from the same inputs used for evaluation (`ground_truth
 
 ### Strengths
 
-1. **High evaluation coverage**: 87% completeness indicates that a large portion of the ground-truth poses can be associated and evaluated.
+1. 
 
-2. **End-to-end pipeline**: The system produces a usable TUM trajectory and can be evaluated reproducibly with standard tooling.
+2. 
 
 ### Limitations
 
-1. **Tracking Instability**: Frequent "Fail to track local map!" errors observed, leading to multiple map resets (2 maps created).
+1.Program Stability Issues: A ("segmentation fault") was encountered during the experiment, causing the program to crash after saving the trajectory and failing to process the complete dataset. This is the primary reason for low integrity and insufficient representativeness of the results. The segmentation fault may originate from resource cleanup conflicts during exit or ROS node communication issues.
 
-2. **Large drift**: Both translation and rotation drift rates are high, indicating unstable local tracking and/or poor geometric constraints.
+2.Severe Tracking Loss: Even in the first 1209 frames, the terminal output repeatedly displayed ("Fail to track local map!") and created a new map. This indicates that the default ORB feature extraction parameters (1500 feature points, threshold 20/7) are insufficient to provide robust matching for aerial images, leading to frequent tracking failures and drift accumulation.
 
-3. **No loop closure**: Pure VO mode without loop closure or relocalization accumulates drift over long trajectories.
+3.No IMU Fusion: The experiment used only pure monocular vision, which cannot overcome scale ambiguity and is prone to loss in challenging scenarios. Fusion of IMU data should significantly improve robustness and accuracy.
 
 ### Error Sources
 
-1. **Fast UAV Motion**: Aggressive flight maneuvers cause motion blur and large inter-frame displacements.
+1. **Algorithm Level**: Inherent drift of monocular VO and high sensitivity to parameters.
 
-2. **Feature Extraction**: Default ORB parameters (1500 features) may be insufficient for high-resolution images.
+2. **Parameter Level**: ORB feature parameters were not optimized for aerial photography scenarios, potentially resulting in insufficient extraction of stable features.
 
-3. **Calibration Accuracy**: Camera intrinsics and distortion parameters affect pose estimation quality.
+3. **Data Level**: Drone flights may involve challenging maneuvers such as rapid rotation and skimming over weakly textured areas (e.g., water surfaces, rooftops).
 
+4.**Software Level**:Segmentation faults in the program directly impacted the integrity of the experiment and the validity of the results.
+ 
 ---
 
 ## 🎯 Conclusions
 
-This assignment demonstrates monocular Visual Odometry implementation using ORB-SLAM3 on UAV aerial imagery. Key findings:
+This assignment successfully implemented monocular visual odometry on the ORB-SLAM3 framework and obtained full-frame trajectories by modifying the source code. Although the complete process from data playback to metric evaluation was completed, the experimental results (ATE 76.74m, integrity 61.8%) indicate that the system performance and stability under the current configuration are significantly insufficient.
 
-1. ✅ **System Operation**: ORB-SLAM3 successfully processes 3,833 images over 1.9 km trajectory
-2. ✅ **Evaluation coverage**: 87.01% completeness shows that many poses can be evaluated against RTK ground truth
-3. ⚠️ **Tracking stability**: Frequent tracking failures indicate the need for parameter tuning and stronger robustness measures
-4. ❌ **Accuracy**: The current baseline exhibits very large global error and drift rates on this sequence
+The main conclusions are as follows:
+
+1.**System Operation**: ORB-SLAM3 can process aerial images and output pose, but its tracking robustness under default parameters is insufficient to meet the challenges of this dataset.
+
+2.**Evaluation Coverage**: The 61.8% completeness reveals a key issue preventing the program from running completely; ensuring program stability is a prerequisite for obtaining meaningful results.
+
+3.**Accuracy Performance**: The current high drift rate and global error indicate significant room for improvement in parameter tuning and program stability.
+
+4.**Improvement Directions**: Fixing segmentation faults and optimizing ORB feature parameters are urgent priorities, while integrating an IMU is the fundamental way to improve performance.
 
 ### Recommendations for Improvement
 
 | Priority | Action | Expected Improvement |
 |----------|--------|---------------------|
-| High | Increase `nFeatures` to 2000-2500 | 30-40% ATE reduction |
-| High | Lower FAST thresholds (15/5) | 20-30% RPE reduction |
-| Medium | Verify camera calibration | 15-25% overall improvement |
-| Low | Enable IMU fusion (VIO mode) | 50-70% accuracy improvement |
+| High | Repairing segmentation faults: Ensure stable and complete program operation by adding delays ("sleep"), restarting a clean ROS environment, and using unique node names. | The primary task is to obtain the complete trajectory, which is the foundation for accurate assessment. |
+| High | Adjust ORB parameters: Increase ("nFeatures") to 2000-3000 and decrease ("iniThFAST") to 10-15 to extract more features and improve tracking robustness. | Reducing tracking loss and lowering the local drift rate (RPE) may improve integrity. |
+| Medium | Try IMU fusion mode: If the dataset contains IMU data, configure and run monocular + IMU mode. | Significantly improve system robustness and accuracy, resolve scale ambiguity issues, and potentially reduce ATE by an order of magnitude. |
+| Low | Image downsampling: You can try downsampling the image to 1224x1024 to speed up processing and adjust the intrinsic parameters accordingly. However, you need to weigh the information loss. | Improving processing speed may make the system run more smoothly, but the impact on accuracy needs to be tested. |
 
 ---
 
