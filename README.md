@@ -42,7 +42,7 @@ This report documents the complete process of implementing and evaluating monocu
 | **ATE RMSE** | **76.74 m** | Global accuracy after Sim(3) alignment (scale corrected) |
 | **RPE Trans Drift** | **1.98 m/m** | Translation drift rate (mean error per meter, delta=10 m) |
 | **RPE Rot Drift** | **126.74 deg/100m** | Rotation drift rate (mean angle per 100 m, delta=10 m) |
-| **Completeness** | **61.8%** | Matched poses / total ground-truth poses (1701 / 1955) |
+| **Completeness** | **61.8%** | Matched poses / total ground-truth poses (1209 / 1955) |
 | **Estimated poses** | 1,209 | Trajectory poses in `CameraTrajectory.txt` |
 
 ---
@@ -459,66 +459,93 @@ AAE5303_assignment2_orbslam3_demo-/
     └── submission_template.json
 ```
 
-### B. Running Commands
+### B. Running ORB-SLAM3 (Three-Terminal Setup)
+
+Terminal 1: ROS Master
 
 ```bash
-# 1. Extract images from ROS bag
-python3 extract_images_final.py HKisland_GNSS03.bag --output extracted_data
+source /opt/ros/noetic/setup.bash
+roscore
+```
 
-# 2. Run ORB-SLAM3 VO
-./Examples/Monocular/mono_tum \
+Terminal 2: ORB-SLAM3 Node
+
+```bash
+source /opt/ros/noetic/setup.bash
+cd /root/ORB_SLAM3
+./Examples_old/ROS/ORB_SLAM3/Mono_Compressed \
     Vocabulary/ORBvoc.txt \
-    Examples/Monocular/DJI_Camera.yaml \
-    data/extracted_data
-
-# 3. Extract RTK ground truth
-python3 extract_rtk_groundtruth.py HKisland_GNSS03.bag --output ground_truth.txt
-
-# 4. Evaluate trajectory
-python3 scripts/evaluate_vo_accuracy.py \
-    --groundtruth ground_truth.txt \
-    --estimated CameraTrajectory.txt \
-    --t-max-diff 0.1 \
-    --delta-m 10 \
-    --workdir evaluation_results \
-    --json-out evaluation_results/metrics.json
+    Examples/Monocular/HKisland_Mono.yaml
 ```
 
-### D. Native evo Commands (Recommended)
-
-If you prefer to run evo directly (no custom scripts), use:
+Terminal 3: ROS Bag Playback
 
 ```bash
-# ATE (Sim(3) alignment + scale correction)
-evo_ape tum ground_truth.txt CameraTrajectory.txt \
-  --align --correct_scale \
-  --t_max_diff 0.1 -va
-
-# RPE translation (distance-based, delta = 10 m)
-evo_rpe tum ground_truth.txt CameraTrajectory.txt \
-  --align --correct_scale \
-  --t_max_diff 0.1 \
-  --delta 10 --delta_unit m \
-  --pose_relation trans_part -va
-
-# RPE rotation angle (degrees, distance-based, delta = 10 m)
-evo_rpe tum ground_truth.txt CameraTrajectory.txt \
-  --align --correct_scale \
-  --t_max_diff 0.1 \
-  --delta 10 --delta_unit m \
-  --pose_relation angle_deg -va
+source /opt/ros/noetic/setup.bash
+cd /root/ORB_SLAM3
+rosbag play --pause data/HKisland_GNSS03.bag \
+    /left_camera/image/compressed:=/camera/image_raw/compressed
 ```
 
-### C. Output Trajectory Format (TUM)
+### C. Data Preprocessing and Format Conversion
 
+Convert estimated trajectory timestamps from nanoseconds to seconds
+The original timestamps in CameraTrajectory.txt are in nanoseconds and need to be converted to seconds to match the truth value format.
+
+```bash
+awk '{print $1/1e9, $2, $3, $4, $5, $6, $7, $8}' CameraTrajectory.txt > CameraTrajectory_tum.txt
 ```
-# timestamp x y z qx qy qz qw
-1698132964.499888 0.0000000 0.0000000 0.0000000 -0.0000000 -0.0000000 -0.0000000 1.0000000
-1698132964.599976 -0.0198950 0.0163751 -0.0965251 -0.0048082 0.0122335 0.0013237 0.9999127
+
+Convert ground truth to relative time (optional, for visualization)
+
+To facilitate plotting and alignment, the timestamps of truth values ​​are also converted to relative times (starting from 0).
+
+```bash
+awk 'NR==1{t0=$1} {print $1-t0, $2, $3, $4, $5, $6, $7, $8}' ground_truth.txt > ground_truth_rel.txt
+```
+
+### D.Trajectory Evaluation with evo
+
+Metric 1: ATE (Absolute Trajectory Error) with Sim(3) Alignment
+
+```bash
+evo_ape tum ground_truth_rel.txt CameraTrajectory_tum.txt --align --correct_scale -va
+```
+
+Recorded Result: ATE RMSE = 76.74 m (from your experiment)
+
+Metric 2: RPE Translation Drift Rate (delta = 10 m)
+
+```bash
+evo_rpe tum ground_truth_rel.txt CameraTrajectory_tum.txt --align --correct_scale --delta 10 --delta_unit m --pose_relation trans_part -va
+```
+
+Recorded Result: Mean translational RPE over 10 m = 19.81 m. Drift rate = 1.98 m/m.
+
+Metric 3: RPE Rotation Drift Rate (delta = 10 m)
+
+```bash
+evo_rpe tum ground_truth_rel.txt CameraTrajectory_tum.txt --align --correct_scale --delta 10 --delta_unit m --pose_relation angle_deg -va
+```
+
+Recorded Result: Mean rotational RPE over 10 m = 12.67 deg. Drift rate = 126.74 deg/100m.
+
+Completeness
+
+The integrity metric is directly given in the output of the above commands. For example, in the output of the ATE command, you will find statements like "Found 1209 of max. 1209 possible matching timestamps". This indicates that 1209 poses were successfully matched. Combining this with the total truth value of 1955, the integrity calculation is:
+Completeness = 1209 / 1955 = 61.8%
+
+
+# Output Trajectory Format (TUM)
+
+```text
+timestamp tx ty tz qx qy qz qw
+```
+
+```text
+1698132965.399813175 -0.016890645 0.009598010 -0.116286933 -0.006200493 0.003699827 0.000067500 0.999973953
 ...
 ```
-
----
 
 <div align="center">
 
